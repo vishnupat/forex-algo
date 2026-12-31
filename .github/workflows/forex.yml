@@ -1,0 +1,33 @@
+name: forex-daily
+on:
+  schedule:
+    - cron: "15 3 * * 1-5"    # 08:45 IST — pre-market plan card
+    - cron: "0 12 * * 1-5"    # 17:30 IST — evening paper desk
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: pip install -q requests
+      - name: Morning card + evening paper desk
+        run: |
+          python signal_engine.py 50000 1 || true
+          python algos/paper_daily.py || true
+          python dashboard.py || true
+      - name: Publish site root
+        run: cp dashboard/index.html index.html
+      - name: Commit and push
+        run: |
+          git config user.name "forex-bot"
+          git config user.email "forex-bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "auto: daily update $(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M IST')"
+          git push
